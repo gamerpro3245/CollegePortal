@@ -4,6 +4,8 @@
 {% block content %}
 <div class="admin-page-fix">
 {% if request.query_params.get("imported") %}<div class="notice success">Резервная копия восстановлена.</div>{% endif %}
+{% if request.query_params.get("announcement_created") == "1" %}<div class="notice success">Объявление опубликовано и отправлено студентам и преподавателям.</div>{% elif request.query_params.get("announcement_error") == "title" %}<div class="notice error">Укажите заголовок объявления.</div>{% endif %}
+{% if request.query_params.get("certificate_updated") == "1" %}<div class="notice success">Статус запроса справки обновлён.</div>{% endif %}
 {% if request.query_params.get("import_error") == "not_empty" %}<div class="notice error">Восстановление доступно только в пустую базу.</div>{% endif %}
 {% if request.query_params.get("import_error") == "json" %}<div class="notice error">Файл не является корректным JSON.</div>{% endif %}
 {% if request.query_params.get("import_error") == "structure" %}<div class="notice error">Это не резервная копия CollegePortal.</div>{% endif %}
@@ -19,6 +21,7 @@
   <form action="/admin/announcements/create" method="post" class="admin-form">
     <div class="form-row"><label>Заголовок<input name="title" required maxlength="180"></label><label>Текст<input name="body" maxlength="500"></label></div>
     <button class="primary-button" type="submit">Опубликовать</button>
+    {% if request.query_params.get("announcement_created") == "1" %}<p class="form-hint">Объявление появилось в разделе «Объявления» у студентов и преподавателей.</p>{% endif %}
   </form>
 </section>
 <section class="panel">
@@ -34,6 +37,7 @@
     <a class="admin-action" href="/admin/students"><strong>Студенты</strong><span>Создание, просмотр и удаление учебных аккаунтов.</span><b>Открыть →</b></a>
     <a class="admin-action" href="/admin/schedule"><strong>Расписание</strong><span>Добавление занятий, кабинетов и преподавателей.</span><b>Открыть →</b></a>
     <a class="admin-action" href="/admin/academic"><strong>Учебная структура</strong><span>Группы, предметы, преподаватели и их назначения.</span><b>Открыть →</b></a>
+    <a class="admin-action" href="/admin/certificates"><strong>Запросы справок</strong><span>Просмотр запросов студентов и изменение статусов.</span><b>Открыть →</b></a>
     <div class="admin-action"><strong>Группы и предметы</strong><span>Справочники учебного процесса.</span><b>Следующий этап</b></div>
   </div>
 </section>
