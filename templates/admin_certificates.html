@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Запросы справок — CollegePortal{% endblock %}
+{% block page_title %}Запросы справок{% endblock %}
+{% block content %}
+<section class="section-toolbar"><div><span class="panel-label">Администрирование / Документы</span><h2>Заявки студентов</h2><p>Просмотр и обработка запросов на справки.</p></div><a class="secondary-button" href="/admin">← В админ-панель</a></section>
+<section class="panel">
+  {% if requests %}
+    <div style="display:grid;gap:12px">
+    {% for item in requests %}
+      <article style="padding:14px;border:1px solid var(--line);border-radius:12px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px">
+          <strong>{{ item.student.full_name if item.student else "Студент удалён" }} — {{ item.certificate_type }}</strong>
+          <small>{{ item.created_at }}</small>
+        </div>
+        <p>{{ item.purpose or "Без комментария" }}</p>
+        <p><b>Статус:</b> {% if item.status == "pending" %}На рассмотрении{% elif item.status == "approved" %}Одобрена{% elif item.status == "rejected" %}Отклонена{% elif item.status == "ready" %}Готова к выдаче{% endif %}</p>
+        <form action="/admin/certificates/{{ item.id }}/status" method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <select name="status" required>
+            <option value="approved">Одобрить</option><option value="rejected">Отклонить</option><option value="ready">Готова к выдаче</option>
+          </select>
+          <button class="primary-button" type="submit">Сохранить статус</button>
+        </form>
+      </article>
+    {% endfor %}
+    </div>
+  {% else %}
+    <div class="table-empty"><strong>Заявок пока нет</strong><p>Запросы студентов появятся здесь.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
