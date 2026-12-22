@@ -1,3 +1,42 @@
-{% extends "base.html" %}{% block title %}Справки — CollegePortal{% endblock %}{% block page_title %}Справки{% endblock %}{% block content %}
-<section class="section-toolbar"><div><span class="panel-label">Документы / 08</span><h2>Справки и документы</h2><p>Запрос документов и отслеживание статуса.</p></div><button class="primary-button" type="button">Новый запрос</button></section>
-<section class="panel"><div class="panel-header"><div><span class="panel-label">История</span><h3>Мои запросы</h3></div></div><div class="table-empty"><div class="empty-mark">DOC</div><strong>Запросов пока нет</strong><p>После создания запроса его статус появится в этой таблице.</p></div></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Справки — CollegePortal{% endblock %}
+{% block page_title %}Справки и документы{% endblock %}
+{% block content %}
+<section class="section-toolbar"><div><span class="panel-label">Документы / 08</span><h2>Запрос справки</h2><p>Подайте запрос и отслеживайте его статус в личном кабинете.</p></div></section>
+<section class="panel">
+  {% if request.query_params.get("created") == "1" %}<div class="notice success">Запрос отправлен. Администрация рассмотрит его.</div>{% elif request.query_params.get("error") == "type" %}<div class="notice error">Выберите тип справки из списка.</div>{% elif request.query_params.get("error") == "purpose" %}<div class="notice error">Комментарий слишком длинный.</div>{% endif %}
+  <div class="panel-header"><div><span class="panel-label">Новая заявка</span><h3>Данные справки</h3></div></div>
+  <form action="/certificates/request" method="post" class="admin-form">
+    <label>Тип справки
+      <select name="certificate_type" required>
+        <option value="">Выберите тип…</option>
+        <option>С места учёбы</option>
+        <option>Для общежития</option>
+        <option>Для предъявления по месту требования</option>
+      </select>
+    </label>
+    <label>Назначение или комментарий (необязательно)
+      <textarea name="purpose" maxlength="500" rows="3" placeholder="Например: для предоставления по месту требования"></textarea>
+    </label>
+    <button class="primary-button" type="submit">Отправить запрос</button>
+  </form>
+</section>
+<section class="panel">
+  <div class="panel-header"><div><span class="panel-label">История</span><h3>Мои запросы</h3></div></div>
+  {% if requests %}
+    <div style="display:grid;gap:10px">
+    {% for item in requests %}
+      <div style="padding:12px;border:1px solid var(--line);border-radius:12px">
+        <strong>{{ item.certificate_type }}</strong>
+        <p>{{ item.purpose or "Без комментария" }}</p>
+        <small>{{ item.created_at }} ·
+          {% if item.status == "pending" %}На рассмотрении{% elif item.status == "approved" %}Одобрена{% elif item.status == "rejected" %}Отклонена{% elif item.status == "ready" %}Готова к выдаче{% else %}{{ item.status }}{% endif %}
+        </small>
+      </div>
+    {% endfor %}
+    </div>
+  {% else %}
+    <div class="table-empty"><strong>Запросов пока нет</strong><p>Отправленные заявки появятся здесь.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
