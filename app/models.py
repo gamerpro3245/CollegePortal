@@ -130,3 +130,17 @@ class Grade(Base):
     student: Mapped["User"] = relationship(foreign_keys=[student_id])
     teacher: Mapped["User"] = relationship(foreign_keys=[teacher_id])
     subject: Mapped["Subject"] = relationship()
+
+
+
+class CertificateRequest(Base):
+    __tablename__ = "certificate_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    certificate_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    purpose: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False, index=True)
+    created_at: Mapped[str] = mapped_column(String(10), nullable=False)
+
+    student: Mapped["User"] = relationship()
