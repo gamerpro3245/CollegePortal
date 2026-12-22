@@ -1,3 +1,27 @@
-{% extends "base.html" %}{% block title %}Объявления — CollegePortal{% endblock %}{% block page_title %}Объявления{% endblock %}{% block content %}
-<section class="section-toolbar"><div><span class="panel-label">Колледж / 06</span><h2>Объявления</h2><p>Новости, сообщения администрации и важные события.</p></div></section>
-<section class="panel"><div class="panel-header"><div><span class="panel-label">Лента</span><h3>Последние сообщения</h3></div></div><div class="table-empty"><div class="empty-mark">!</div><strong>Объявлений пока нет</strong><p>Новые сообщения колледжа появятся здесь.</p></div></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Объявления — CollegePortal{% endblock %}
+{% block page_title %}Объявления{% endblock %}
+{% block content %}
+<section class="section-toolbar"><div><span class="panel-label">Колледж / 06</span><h2>Объявления колледжа</h2><p>Новости, сообщения администрации и важные события.</p></div></section>
+<section class="panel">
+  <div class="panel-header"><div><span class="panel-label">Лента</span><h3>Последние сообщения</h3></div></div>
+  {% if notifications %}
+    <div style="display:grid;gap:12px">
+    {% for item in notifications %}
+      <article style="padding:14px;border:1px solid var(--line);border-radius:12px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+          <strong>{{ item.title }}</strong>
+          {% if item.is_read %}<small>Прочитано</small>{% else %}<small>Новое</small>{% endif %}
+        </div>
+        {% if item.body %}<p style="margin:8px 0 0;white-space:pre-wrap">{{ item.body }}</p>{% endif %}
+        {% if not item.is_read %}
+        <form action="/notifications/{{ item.id }}/read" method="post" style="margin-top:10px"><button class="secondary-button" type="submit">Отметить прочитанным</button></form>
+        {% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  {% else %}
+    <div class="table-empty"><div class="empty-mark">!</div><strong>Объявлений пока нет</strong><p>Новые сообщения колледжа появятся здесь.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
