@@ -12,7 +12,7 @@ import jwt
 
 from app.auth import ALGORITHM, SECRET_KEY, create_access_token, get_user_by_username, verify_password, password_hash
 from app.database import Base, engine, get_db
-from app.models import Assignment, Grade, Group, Notification, ScheduleEntry, Subject, TeachingAssignment, User
+from app.models import Assignment, CertificateRequest, Grade, Group, Notification, ScheduleEntry, Subject, TeachingAssignment, User
 
 app = FastAPI(title="Портал колледжа")
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -344,8 +344,51 @@ async def teacher_grade_create(
 
 
 @app.get("/grades", response_class=HTMLResponse)
-async def grades_page(request: Request):
-    return templates.TemplateResponse(request=request, name="grades.html", context=template_context(request))
+async def grades_page(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    user = get_current_user(access_token, db)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
+    if user.role == "teacher":
+        return RedirectResponse(url="/teacher/grades", status_code=303)
+    if user.role != "student":
+        return RedirectResponse(url="/admin", status_code=303)
+
+    grades = db.scalars(
+        select(Grade)
+        .where(Grade.student_id == user.id, Grade.is_active.is_(True))
+        .options(joinedload(Grade.subject), joinedload(Grade.teacher))
+        .order_by(Grade.grade_date.desc(), Grade.id.desc())
+    ).all()
+
+    grouped = {}
+    for item in grades:
+        subject_name = item.subject.name if item.subject else "Предмет удалён"
+        grouped.setdefault(subject_name, []).append(item)
+
+    subject_rows = []
+    for subject_name, items in grouped.items():
+        subject_rows.append({
+            "name": subject_name,
+            "grades": items,
+            "average": round(sum(x.value for x in items) / len(items), 2),
+        })
+
+    average = round(sum(x.value for x in grades) / len(grades), 2) if grades else None
+    return templates.TemplateResponse(
+        request=request,
+        name="grades.html",
+        context=template_context(
+            request,
+            subject_rows=subject_rows,
+            grades=grades,
+            subject_count=len(subject_rows),
+            average=average,
+        ),
+    )
 
 @app.get("/attendance", response_class=HTMLResponse)
 async def attendance_page(request: Request):
@@ -415,7 +458,7 @@ async def admin_create_announcement(
         return RedirectResponse(url="/admin?announcement_error=title", status_code=303)
     recipients = db.scalars(select(User).where(User.is_active.is_(True), User.role.in_(["student", "teacher"]))).all()
     for recipient in recipients:
-        create_notification(db, recipient.id, title, body, "/notifications")
+        create_notification(db, recipient.id, title, body, "/announcements")
     db.commit()
     return RedirectResponse(url="/admin?announcement_created=1", status_code=303)
 
@@ -426,6 +469,112 @@ async def freshman_page(request: Request):
 @app.get("/certificates", response_class=HTMLResponse)
 async def certificates_page(request: Request):
     return templates.TemplateResponse(request=request, name="certificates.html", context=template_context(request))
+
+
+
+@app.get("/certificates", response_class=HTMLResponse)
+async def certificates_page(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    user = get_current_user(access_token, db)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
+    if user.role != "student":
+        return RedirectResponse(url="/admin" if user.role == "admin" else "/teacher", status_code=303)
+    requests = db.scalars(
+        select(CertificateRequest)
+        .where(CertificateRequest.student_id == user.id)
+        .order_by(CertificateRequest.id.desc())
+    ).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="certificates.html",
+        context=template_context(request, requests=requests),
+    )
+
+
+@app.post("/certificates/request")
+async def certificate_request_create(
+    certificate_type: str = Form(...),
+    purpose: str = Form(default=""),
+    access_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    user = get_current_user(access_token, db)
+    if not user or user.role != "student":
+        return RedirectResponse(url="/login", status_code=303)
+    certificate_type = certificate_type.strip()
+    purpose = purpose.strip()
+    if certificate_type not in {"С места учёбы", "Для общежития", "Для предъявления по месту требования"}:
+        return RedirectResponse(url="/certificates?error=type", status_code=303)
+    if len(purpose) > 500:
+        return RedirectResponse(url="/certificates?error=purpose", status_code=303)
+
+    request_item = CertificateRequest(
+        student_id=user.id,
+        certificate_type=certificate_type,
+        purpose=purpose or None,
+        status="pending",
+        created_at=date.today().isoformat(),
+    )
+    db.add(request_item)
+    db.flush()
+    create_notification(
+        db, user.id, "Запрос справки принят",
+        f"Тип справки: {certificate_type}. Статус: ожидает рассмотрения.",
+        "/certificates",
+    )
+    db.commit()
+    return RedirectResponse(url="/certificates?created=1", status_code=303)
+
+
+@app.post("/admin/certificates/{request_id}/status")
+async def admin_certificate_status(
+    request_id: int,
+    status: str = Form(...),
+    access_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    admin_user = require_admin(access_token, db)
+    if not admin_user:
+        return RedirectResponse(url="/login", status_code=303)
+    if status not in {"approved", "rejected", "ready"}:
+        return RedirectResponse(url="/admin?certificate_error=status", status_code=303)
+    request_item = db.get(CertificateRequest, request_id)
+    if not request_item:
+        return RedirectResponse(url="/admin?certificate_error=not_found", status_code=303)
+    request_item.status = status
+    status_text = {"approved": "Одобрена", "rejected": "Отклонена", "ready": "Готова к выдаче"}[status]
+    create_notification(
+        db, request_item.student_id, "Обновлён статус справки",
+        f"{request_item.certificate_type}: {status_text}.",
+        "/certificates",
+    )
+    db.commit()
+    return RedirectResponse(url="/admin?certificate_updated=1", status_code=303)
+
+
+@app.get("/admin/certificates", response_class=HTMLResponse)
+async def admin_certificates(
+    request: Request,
+    access_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    admin_user = require_admin(access_token, db)
+    if not admin_user:
+        return RedirectResponse(url="/login", status_code=303)
+    requests = db.scalars(
+        select(CertificateRequest)
+        .options(joinedload(CertificateRequest.student))
+        .order_by(CertificateRequest.id.desc())
+    ).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_certificates.html",
+        context=template_context(request, requests=requests),
+    )
 
 @app.post("/admin/import")
 async def admin_import(
