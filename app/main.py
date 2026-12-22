@@ -652,45 +652,95 @@ async def admin_create_group(name: str = Form(...), course: int = Form(...), acc
     if course not in range(1, 5):
         return RedirectResponse(url="/admin/academic?group_error=course", status_code=303)
 
-    # Names are unique in the database even for inactive (soft-deleted) groups.
     existing = db.scalars(
         select(Group).where(func.lower(Group.name) == name.lower())
     ).first()
     if existing:
         if existing.is_active:
             return RedirectResponse(url="/admin/academic?group_error=exists", status_code=303)
-        existing.course = course
-        existing.is_active = True
-        db.commit()
+        try:
+            existing.course = course
+            existing.is_active = True
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return RedirectResponse(url="/admin/academic?group_error=database", status_code=303)
         return RedirectResponse(url="/admin/academic?group_restored=1", status_code=303)
 
-    db.add(Group(name=name, course=course, is_active=True))
     try:
+        db.add(Group(name=name, course=course, is_active=True))
         db.commit()
     except IntegrityError:
         db.rollback()
         return RedirectResponse(url="/admin/academic?group_error=exists", status_code=303)
     return RedirectResponse(url="/admin/academic?group_created=1", status_code=303)
 
+
 @app.post("/admin/academic/subject")
 async def admin_create_subject(name: str = Form(...), code: str = Form(default=""), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)):
     if not require_admin(access_token, db):
         return RedirectResponse(url="/login", status_code=303)
-    name, code = name.strip(), code.strip() or None
-    if name and not db.scalars(select(Subject).where(Subject.name == name)).first():
+
+    name = " ".join(name.split())
+    code = code.strip().upper() or None
+    if not name or len(name) > 100:
+        return RedirectResponse(url="/admin/academic?subject_error=name", status_code=303)
+    if code and len(code) > 30:
+        return RedirectResponse(url="/admin/academic?subject_error=code", status_code=303)
+
+    existing = db.scalars(
+        select(Subject).where(func.lower(Subject.name) == name.lower())
+    ).first()
+    if existing:
+        if not existing.is_active:
+            existing.is_active = True
+            if code:
+                existing.code = code
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                return RedirectResponse(url="/admin/academic?subject_error=code_exists", status_code=303)
+            return RedirectResponse(url="/admin/academic?subject_restored=1", status_code=303)
+        return RedirectResponse(url="/admin/academic?subject_error=exists", status_code=303)
+
+    try:
         db.add(Subject(name=name, code=code, is_active=True))
         db.commit()
-    return RedirectResponse(url="/admin/academic", status_code=303)
+    except IntegrityError:
+        db.rollback()
+        return RedirectResponse(url="/admin/academic?subject_error=code_exists", status_code=303)
+    return RedirectResponse(url="/admin/academic?subject_created=1", status_code=303)
+
 
 @app.post("/admin/academic/teacher")
 async def admin_create_teacher(full_name: str = Form(...), username: str = Form(...), password: str = Form(...), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)):
     if not require_admin(access_token, db):
         return RedirectResponse(url="/login", status_code=303)
+
+    full_name = " ".join(full_name.split())
     username = username.strip()
-    if not db.scalars(select(User).where(User.username == username)).first():
-        db.add(User(full_name=full_name.strip(), username=username, password_hash=password_hash.hash(password), role="teacher", is_active=True))
+    if len(full_name) < 2 or len(full_name) > 150:
+        return RedirectResponse(url="/admin/academic?teacher_error=name", status_code=303)
+    if len(username) < 3 or len(username) > 50 or not all(ch.isalnum() or ch in "._-" for ch in username):
+        return RedirectResponse(url="/admin/academic?teacher_error=username", status_code=303)
+    if len(password) < 8:
+        return RedirectResponse(url="/admin/academic?teacher_error=password", status_code=303)
+
+    existing = db.scalars(
+        select(User).where(func.lower(User.username) == username.lower())
+    ).first()
+    if existing:
+        return RedirectResponse(url="/admin/academic?teacher_error=exists", status_code=303)
+
+    try:
+        db.add(User(full_name=full_name, username=username, password_hash=password_hash.hash(password), role="teacher", is_active=True))
         db.commit()
-    return RedirectResponse(url="/admin/academic", status_code=303)
+    except IntegrityError:
+        db.rollback()
+        return RedirectResponse(url="/admin/academic?teacher_error=exists", status_code=303)
+    return RedirectResponse(url="/admin/academic?teacher_created=1", status_code=303)
+
 
 @app.post("/admin/academic/assignment")
 async def admin_create_assignment(teacher_id: int = Form(...), subject_id: int = Form(...), group_id: int = Form(...), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)):
