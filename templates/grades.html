@@ -1,3 +1,41 @@
-{% extends "base.html" %}{% block title %}Журнал — CollegePortal{% endblock %}{% block page_title %}Журнал{% endblock %}{% block content %}
-<section class="section-toolbar"><div><span class="panel-label">Учёба / 03</span><h2>Журнал оценок</h2><p>Результаты по предметам и итоговые оценки.</p></div><button class="secondary-button" type="button">Текущий семестр</button></section>
-<section class="content-grid"><article class="panel"><div class="panel-header"><div><span class="panel-label">Успеваемость</span><h3>Оценки</h3></div></div><div class="table-empty"><div class="empty-mark">A</div><strong>Оценок пока нет</strong><p>Когда в журнале появятся оценки, здесь будет удобная таблица по предметам.</p></div></article><aside class="panel side-panel"><div class="panel-header"><div><span class="panel-label">Итоги</span><h3>Сводка</h3></div></div><div class="stat-list"><div><span>Предметов</span><strong>0</strong></div><div><span>Средний балл</span><strong>—</strong></div><div><span>Итоговых</span><strong>0</strong></div></div></aside></section>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Журнал — CollegePortal{% endblock %}
+{% block page_title %}Журнал оценок{% endblock %}
+{% block content %}
+<section class="section-toolbar">
+  <div><span class="panel-label">Учёба / 03</span><h2>Мои оценки</h2><p>Оценки, выставленные преподавателями по вашим предметам.</p></div>
+</section>
+<section class="content-grid">
+  <article class="panel">
+    <div class="panel-header"><div><span class="panel-label">Успеваемость</span><h3>Оценки по предметам</h3></div></div>
+    {% if grades %}
+      {% for row in subject_rows %}
+      <div class="grade-subject" style="padding:14px 0;border-bottom:1px solid var(--line)">
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+          <strong>{{ row.name }}</strong><span class="grade-average">Средний балл: <b>{{ row.average }}</b></span>
+        </div>
+        <div style="display:grid;gap:8px;margin-top:10px">
+          {% for item in row.grades %}
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:9px 11px;background:var(--surface-soft);border-radius:10px">
+            <span><b>{{ item.value }}</b> · {{ item.grade_date }}</span>
+            <span>{{ item.teacher.full_name if item.teacher else "Преподаватель" }}</span>
+            {% if item.comment %}<span style="flex-basis:100%;color:var(--muted)">{{ item.comment }}</span>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="table-empty"><div class="empty-mark">A</div><strong>Оценок пока нет</strong><p>Когда преподаватель выставит первую оценку, она появится здесь.</p></div>
+    {% endif %}
+  </article>
+  <aside class="panel side-panel">
+    <div class="panel-header"><div><span class="panel-label">Итоги</span><h3>Сводка</h3></div></div>
+    <div class="stat-list">
+      <div><span>Предметов</span><strong>{{ subject_count }}</strong></div>
+      <div><span>Средний балл</span><strong>{{ average if average is not none else "—" }}</strong></div>
+      <div><span>Всего оценок</span><strong>{{ grades|length }}</strong></div>
+    </div>
+  </aside>
+</section>
+{% endblock %}
