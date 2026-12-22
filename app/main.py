@@ -5,7 +5,8 @@ from fastapi import Cookie, Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 import jwt
 
@@ -644,11 +645,32 @@ async def admin_academic(request: Request, access_token: str | None = Cookie(def
 async def admin_create_group(name: str = Form(...), course: int = Form(...), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)):
     if not require_admin(access_token, db):
         return RedirectResponse(url="/login", status_code=303)
-    name = name.strip()
-    if name and course in range(1, 5) and not db.scalars(select(Group).where(Group.name == name)).first():
-        db.add(Group(name=name, course=course, is_active=True))
+
+    name = " ".join(name.split())
+    if not name or len(name) > 50:
+        return RedirectResponse(url="/admin/academic?group_error=name", status_code=303)
+    if course not in range(1, 5):
+        return RedirectResponse(url="/admin/academic?group_error=course", status_code=303)
+
+    # Names are unique in the database even for inactive (soft-deleted) groups.
+    existing = db.scalars(
+        select(Group).where(func.lower(Group.name) == name.lower())
+    ).first()
+    if existing:
+        if existing.is_active:
+            return RedirectResponse(url="/admin/academic?group_error=exists", status_code=303)
+        existing.course = course
+        existing.is_active = True
         db.commit()
-    return RedirectResponse(url="/admin/academic", status_code=303)
+        return RedirectResponse(url="/admin/academic?group_restored=1", status_code=303)
+
+    db.add(Group(name=name, course=course, is_active=True))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return RedirectResponse(url="/admin/academic?group_error=exists", status_code=303)
+    return RedirectResponse(url="/admin/academic?group_created=1", status_code=303)
 
 @app.post("/admin/academic/subject")
 async def admin_create_subject(name: str = Form(...), code: str = Form(default=""), access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)):
